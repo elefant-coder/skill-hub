@@ -331,9 +331,10 @@ export async function deleteInvite(db: D1Database, code: string): Promise<void> 
 
 /**
  * 原子的claim（plan.md §5）。
- * UPDATE ... WHERE claimed_at IS NULL AND expires_at > ? で一回性を保証し、
- * トークンINSERT・監査INSERTは「invites.claimed_at が今回のtsと一致する行がSELECTできる場合のみ」
- * 実行される INSERT ... SELECT ... WHERE 形にすることで、同一batch内で条件付き実行を実現する。
+ * 勝者判定は UPDATE ... RETURNING の1文のみで行う: claimed_at の NULL→非NULL 遷移は
+ * 行単位で直列化されるため、同一ミリ秒の並行claimでも行を取得できるのは1リクエストだけ。
+ * （claimed_atとタイムスタンプの一致でwinnerを判定してはいけない。同一msの2リクエストが両方通る。）
+ * UPDATE成功後のINSERT失敗は「招待は消費・トークン未発行」の安全側で、adminの再発行で復旧する。
  * 戻り値のtokenInsertedがfalseなら「既にclaim済み/期限切れ/存在しない」を意味し呼び出し側は410を返す。
  */
 export async function claimInviteAtomic(
@@ -346,29 +347,31 @@ export async function claimInviteAtomic(
   tokenExpiresAt: string,
   ip: string | null,
 ): Promise<{ tokenInserted: boolean }> {
-  const claimStmt = db
-    .prepare(`UPDATE invites SET claimed_at = ? WHERE code = ? AND claimed_at IS NULL AND expires_at > ?`)
-    .bind(ts, code, ts);
-
-  const tokenStmt = db
+  const won = await db
     .prepare(
-      `INSERT INTO tokens (id, token_hash, prefix, name, role, groups_json, created_at, expires_at, revoked_at, last_used_at)
-       SELECT ?, ?, ?, name, 'member', groups_json, ?, ?, NULL, NULL
-       FROM invites WHERE code = ? AND claimed_at = ?`,
+      `UPDATE invites SET claimed_at = ? WHERE code = ? AND claimed_at IS NULL AND expires_at > ?
+       RETURNING name, groups_json`,
     )
-    .bind(newTokenId, tokenHash, tokenPrefix, ts, tokenExpiresAt, code, ts);
+    .bind(ts, code, ts)
+    .all<{ name: string; groups_json: string }>();
+  const winner = won.results?.[0];
+  if (!winner) return { tokenInserted: false };
 
-  const auditStmt = db
-    .prepare(
-      `INSERT INTO audit_log (ts, token_id, actor, action, outcome, target, detail, ip)
-       SELECT ?, ?, name, 'invite.claim', 'ok', ?, NULL, ?
-       FROM invites WHERE code = ? AND claimed_at = ?`,
-    )
-    .bind(ts, newTokenId, code, ip, code, ts);
-
-  const results = await db.batch([claimStmt, tokenStmt, auditStmt]);
-  const tokenInserted = (results[1]?.meta?.changes ?? 0) > 0;
-  return { tokenInserted };
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO tokens (id, token_hash, prefix, name, role, groups_json, created_at, expires_at, revoked_at, last_used_at)
+         VALUES (?, ?, ?, ?, 'member', ?, ?, ?, NULL, NULL)`,
+      )
+      .bind(newTokenId, tokenHash, tokenPrefix, winner.name, winner.groups_json, ts, tokenExpiresAt),
+    db
+      .prepare(
+        `INSERT INTO audit_log (ts, token_id, actor, action, outcome, target, detail, ip)
+         VALUES (?, ?, ?, 'invite.claim', 'ok', ?, NULL, ?)`,
+      )
+      .bind(ts, newTokenId, winner.name, code, ip),
+  ]);
+  return { tokenInserted: true };
 }
 
 // --- audit ---

@@ -444,23 +444,23 @@ async function main() {
     const reclaimRes = await call("POST", `/api/invites/${inviteCode}/claim`);
     const reclaimOk = reclaimRes.status === 410;
 
-    // 並行claim×2は成功1つだけ
+    // 並行claim×6は成功1つだけ（同一ミリ秒衝突を起こしやすくするため多重化。
+    // 真の保証はdb.tsのUPDATE...RETURNING勝者判定＝行遷移の直列化にある）
     const inviteRes2 = await call("POST", "/api/invites", {
       token: bootstrapPlain,
       body: { name: "invite-concurrent", groups: ["sales"], expires_hours: 72 },
     });
     const inviteCode2 = inviteRes2.json?.code;
-    const [c1, c2] = await Promise.all([
-      call("POST", `/api/invites/${inviteCode2}/claim`),
-      call("POST", `/api/invites/${inviteCode2}/claim`),
-    ]);
-    const successCount = [c1, c2].filter((r) => r.status === 200).length;
-    const failCount = [c1, c2].filter((r) => r.status === 410).length;
-    const concurrentOk = successCount === 1 && failCount === 1;
+    const concurrent = await Promise.all(
+      Array.from({ length: 6 }, () => call("POST", `/api/invites/${inviteCode2}/claim`)),
+    );
+    const successCount = concurrent.filter((r) => r.status === 200).length;
+    const failCount = concurrent.filter((r) => r.status === 410).length;
+    const concurrentOk = successCount === 1 && failCount === 5;
 
     check(
       8,
-      "招待: GETでclaimされない→POST claim成功→新トークン動作→並行claim×2は成功1つだけ→再claim 410",
+      "招待: GETでclaimされない→POST claim成功→新トークン動作→並行claim×6は成功1つだけ→再claim 410",
       getNotClaimedRoute && notClaimedYet && claimOk && claimedTokenWorks && reclaimOk && concurrentOk,
       JSON.stringify({ getNotClaimedRoute, notClaimedYet, claimOk, claimedTokenWorks, reclaimOk, concurrentOk, successCount, failCount }),
     );
