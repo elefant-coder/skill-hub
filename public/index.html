@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skill Hub — 社内スキル配信ハブ</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body data-page="login">
+    <div class="wrap">
+      <div class="hero">
+        <div class="brand hero-title">Skill Hub</div>
+        <p class="muted">社内のAI推進担当が登録したClaude Code用スキルを、社員はコマンド1行で使えるようにする配信ハブです。</p>
+      </div>
+
+      <div class="card">
+        <h2>できること</h2>
+        <ul>
+          <li>スキルは「ファイル配布」ではなく「サーバーから都度配信」。中央で更新すれば次の利用から全員最新になります。</li>
+          <li>コマンド1行を Claude Code に貼るだけで、権限のあるスキル群が使えるようになります。</li>
+          <li>退職・異動時はトークンを失効させれば即座に利用できなくなります。</li>
+        </ul>
+        <p class="notice info">
+          正直な注意: MCPで配信される内容は利用者の会話に平文として渡ります。「読めない秘匿」ではなく「配布経路の制御」が価値の中心です。完全に隠したいロジックはこの仕組みの対象外です。
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>ログイン</h2>
+        <p class="muted">発行済みのトークン（<code>shk_...</code>）を貼り付けてください。招待リンクをお持ちの方はそちらを開いてください。</p>
+        <div id="login-notice"></div>
+        <label for="token-input">トークン</label>
+        <input type="password" id="token-input" placeholder="shk_..." autocomplete="off" />
+        <div class="row tight mt-14">
+          <button id="login-btn">ログイン</button>
+        </div>
+      </div>
+
+      <footer class="hint">Skill Hub は Cloudflare Workers + D1 上で動作する、自社デプロイ型のテンプレートです。</footer>
+    </div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

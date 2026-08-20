@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skill Hub — 招待</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body data-page="join">
+    <div class="wrap">
+      <div class="hero">
+        <div class="brand hero-title">Skill Hub への招待</div>
+      </div>
+      <div class="card" id="join-card">
+        <p id="join-desc" class="muted">招待の内容を確認しています…</p>
+        <div id="join-notice"></div>
+        <div id="join-action"></div>
+      </div>
+      <div class="card" id="result-card" hidden>
+        <h2>トークンを発行しました</h2>
+        <p class="notice error">この画面を閉じると再表示できません。必ず今コピーしてください。</p>
+        <label>あなたのトークン</label>
+        <pre class="code" id="result-token"></pre>
+        <label>Claude Code への接続コマンド</label>
+        <pre class="code" id="result-command"></pre>
+        <button id="copy-command-btn" class="secondary">接続コマンドをコピー</button>
+      </div>
+    </div>
+    <script src="/join.js" defer></script>
+  </body>
+</html>
