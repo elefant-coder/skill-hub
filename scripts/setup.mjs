@@ -14,6 +14,26 @@ const WRANGLER_CONFIG = path.join(ROOT, "wrangler.jsonc");
 const DB_NAME = "skill-hub-db";
 const SEED = process.argv.includes("--seed");
 
+function argValue(flag) {
+  const i = process.argv.indexOf(flag);
+  if (i >= 0 && process.argv[i + 1]) return process.argv[i + 1];
+  const eq = process.argv.find((a) => a.startsWith(`${flag}=`));
+  return eq ? eq.slice(flag.length + 1) : null;
+}
+const ADMIN_NAME_ARG = argValue("--admin-name");
+
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(`使い方: node scripts/setup.mjs [オプション]
+
+オプション:
+  --seed                サンプルスキル3本を投入する
+  --admin-name <名前>   初期adminの表示名（省略時: 対話で質問。非対話環境では「管理者」）
+  --help                このヘルプを表示して終了する
+
+前提: npx wrangler login 済み（非対話環境では CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を設定）`);
+  process.exit(0);
+}
+
 function log(msg) {
   console.log(msg);
 }
@@ -132,7 +152,10 @@ async function main() {
     const hash = sha256Hex(adminPlain);
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    const adminName = (await ask("  初期adminの表示名を入力してください（例: 管理者）: ")) || "admin";
+    // 非対話環境（Claude Code自走・CI）ではプロンプトで止まらないようフラグ/既定値を使う
+    const adminName =
+      ADMIN_NAME_ARG ||
+      (process.stdin.isTTY ? (await ask("  初期adminの表示名を入力してください（例: 管理者）: ")) || "管理者" : "管理者");
     const sql = `INSERT INTO tokens (id, token_hash, prefix, name, role, groups_json, created_at, expires_at, revoked_at, last_used_at) VALUES ('${id}', '${hash}', '${adminPlain.slice(0, 12)}', '${adminName.replace(/'/g, "''")}', 'admin', '["*"]', '${now}', NULL, NULL, NULL);`;
     execSqlRemote(sql);
     log("  初期adminトークンを発行しました（このターミナルにしか表示されません）:");
